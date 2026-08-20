@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IMPERIAL SKY — Air Defense</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #020509;
+    font-family: Arial, sans-serif;
+    color: white;
+}
+
+canvas {
+    position: fixed;
+    inset: 0;
+}
+
+#hud {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    width: 270px;
+    padding: 18px;
+    background: rgba(3,8,15,.82);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    z-index: 5;
+}
+
+.title {
+    font-size: 21px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    margin-bottom: 4px;
+}
+
+.subtitle {
+    color: #8998a9;
+    font-size: 11px;
+    margin-bottom: 15px;
+}
+
+.flag {
+    width: 48px;
+    height: 30px;
+    border: 1px solid #aaa;
+    margin: 5px 0 12px;
+}
+
+.empire .flag {
+    background: linear-gradient(
+        to bottom,
+        #111 0%,
+        #111 33.3%,
+        #e4c51b 33.3%,
+        #e4c51b 66.6%,
+        #fff 66.6%
+    );
+}
+
+.france .flag {
+    background: linear-gradient(
+        to right,
+        #172c9c 0%,
+        #172c9c 33.3%,
+        #fff 33.3%,
+        #fff 66.6%,
+        #e1262d 66.6%
+    );
+}
+
+.row {
+    display: flex;
+    justify-content: space-between;
+    margin: 7px 0;
+    font-size: 14px;
+}
+
+.label {
+    color: #8c9aaa;
+}
+
+.value {
+    color: #fff;
+    font-weight: bold;
+}
+
+#radar {
+    position: fixed;
+    right: 25px;
+    top: 25px;
+    width: 210px;
+    height: 210px;
+    border-radius: 50%;
+    border: 1px solid rgba(70,255,160,.4);
+    background:
+        radial-gradient(
+            circle,
+            transparent 20%,
+            rgba(40,255,130,.03) 21%,
+            transparent 22%,
+            transparent 40%,
+            rgba(40,255,130,.03) 41%,
+            transparent 42%
+        );
+    z-index: 5;
+    overflow: hidden;
+}
+
+#radar::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: rgba(80,255,150,.18);
+}
+
+#radar::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 1px;
+    background: rgba(80,255,150,.18);
+}
+
+.radar-sweep {
+    position: absolute;
+    width: 50%;
+    height: 1px;
+    left: 50%;
+    top: 50%;
+    background: linear-gradient(
+        to right,
+        rgba(80,255,150,.8),
+        transparent
+    );
+    transform-origin: left;
+    animation: sweep 2.5s linear infinite;
+}
+
+@keyframes sweep {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+#warning {
+    position: fixed;
+    left: 50%;
+    top: 25px;
+    transform: translateX(-50%);
+    padding: 11px 25px;
+    border: 1px solid rgba(255,60,60,.5);
+    background: rgba(80,0,0,.55);
+    color: #ff7777;
+    border-radius: 8px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    z-index: 5;
+    display: none;
+}
+
+#controls {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    background: rgba(0,0,0,.65);
+    border-radius: 8px;
+    color: #aab7c4;
+    font-size: 13px;
+    z-index: 5;
+}
+
+#crosshair {
+    position: fixed;
+    width: 36px;
+    height: 36px;
+    border: 1px solid rgba(255,255,255,.6);
+    border-radius: 50%;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+}
+
+#crosshair:before,
+#crosshair:after {
+    content: "";
+    position: absolute;
+    background: rgba(255,255,255,.7);
+}
+
+#crosshair:before {
+    width: 48px;
+    height: 1px;
+    top: 17px;
+    left: -7px;
+}
+
+#crosshair:after {
+    width: 1px;
+    height: 48px;
+    left: 17px;
+    top: -7px;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+
+    <div class="title">IMPERIAL SKY</div>
+    <div class="subtitle">NIGHT AIR DEFENSE SIMULATION</div>
+
+    <div class="empire">
+        <div class="label">ОБОРОНА</div>
+        <div class="flag"></div>
+    </div>
+
+    <div class="row">
+        <span class="label">ПВО</span>
+        <span class="value">ONLINE</span>
+    </div>
+
+    <div class="row">
+        <span class="label">Перехватчики</span>
+        <span class="value" id="interceptors">24</span>
+    </div>
+
+    <div class="row">
+        <span class="label">Цели</span>
+        <span class="value" id="targets">0</span>
+    </div>
+
+    <div class="row">
+        <span class="label">Перехвачено</span>
+        <span class="value" id="destroyed">0</span>
+    </div>
+
+    <div class="row">
+        <span class="label">Счёт</span>
+        <span class="value" id="score">0</span>
+    </div>
+
+</div>
+
+<div id="radar">
+    <div class="radar-sweep"></div>
+</div>
+
+<div id="warning">⚠ AIR RAID WARNING</div>
+
+<div id="crosshair"></div>
+
+<div id="controls">
+    ЛКМ — запустить перехватчик &nbsp; | &nbsp;
+    R — новая волна
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+}
+
+resize();
+window.addEventListener("resize", resize);
+
+/* =========================
+   VARIABLES
+========================= */
+
+let mouseX = innerWidth / 2;
+let mouseY = innerHeight / 2;
+
+let interceptors = 24;
+let destroyed = 0;
+let score = 0;
+
+let wave = 1;
+
+const stars = [];
+const enemies = [];
+const interceptorMissiles = [];
+const explosions = [];
+const trails = [];
+
+/* =========================
+   STARS
+========================= */
+
+for (let i = 0; i < 500; i++) {
+
+    stars.push({
+        x: Math.random() * innerWidth,
+        y: Math.random() * innerHeight,
+        r: Math.random() * 1.6,
+        a: .25 + Math.random() * .75
+    });
+
+}
+
+/* =========================
+   CITY
+========================= */
+
+const buildings = [];
+
+for (let i = 0; i < 80; i++) {
+
+    buildings.push({
+        x: i * 55,
+        w: 25 + Math.random() * 25,
+        h: 30 + Math.random() * 130
+    });
+
+}
+
+/* =========================
+   MOUSE
+========================= */
+
+document.addEventListener("mousemove", e => {
+
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+
+    const crosshair =
+        document.getElementById("crosshair");
+
+    crosshair.style.left = mouseX + "px";
+    crosshair.style.top = mouseY + "px";
+
+});
+
+/* =========================
+   ENEMY CREATION
+========================= */
+
+function createEnemy() {
+
+    const side = Math.floor(Math.random() * 4);
+
+    let x, y;
+
+    if (side === 0) {
+        x = Math.random() * canvas.width;
+        y = -50;
+    }
+
+    if (side === 1) {
+        x = canvas.width + 50;
+        y = Math.random() * canvas.height;
+    }
+
+    if (side === 2) {
+        x = Math.random() * canvas.width;
+        y = canvas.height + 50;
+    }
+
+    if (side === 3) {
+        x = -50;
+        y = Math.random() * canvas.height;
+    }
+
+    enemies.push({
+
+        x,
+        y,
+
+        speed: 1.2 + Math.random() * 1.7,
+
+        size: 7 + Math.random() * 5,
+
+        type:
+            Math.random() < .35
+            ? "missile"
+            : "drone",
+
+        angle: 0,
+
+        hp: 1
+
+    });
+
+}
+
+/* =========================
+   WAVE
+========================= */
+
+function newWave() {
+
+    wave++;
+
+    for (let i = 0; i < 3 + wave; i++) {
+        setTimeout(createEnemy, i * 600);
+    }
+
+}
+
+document.addEventListener("keydown", e => {
+
+    if (e.key.toLowerCase() === "r") {
+        newWave();
+    }
+
+});
+
+/* =========================
+   INTERCEPTOR
+========================= */
+
+function launchInterceptor(target) {
+
+    if (interceptors <= 0) return;
+
+    interceptors--;
+
+    const angle =
+        Math.atan2(
+            target.y - canvas.height * .72,
+            target.x - canvas.width * .5
+        );
+
+    interceptorMissiles.push({
+
+        x: canvas.width * .5,
+        y: canvas.height * .72,
+
+        vx: Math.cos(angle) * 9,
+        vy: Math.sin(angle) * 9,
+
+        target,
+
+        life: 160
+
+    });
+
+}
+
+/* =========================
+   CLICK
+========================= */
+
+document.addEventListener("mousedown", e => {
+
+    if (e.button !== 0) return;
+
+    let nearest = null;
+    let distance = Infinity;
+
+    for (const enemy of enemies) {
+
+        const dx = enemy.x - e.clientX;
+        const dy = enemy.y - e.clientY;
+
+        const d = Math.sqrt(dx * dx + dy * dy);
+
+        if (d < distance) {
+            distance = d;
+            nearest = enemy;
+        }
+
+    }
+
+    if (nearest && distance < 100) {
+
+        launchInterceptor(nearest);
+
+    }
+
+});
+
+/* =========================
+   DRAW BACKGROUND
+========================= */
+
+function drawBackground() {
+
+    const gradient =
+        ctx.createLinearGradient(
+            0,
+            0,
+            0,
+            canvas.height
+        );
+
+    gradient.addColorStop(0, "#02040a");
+    gradient.addColorStop(.55, "#071321");
+    gradient.addColorStop(1, "#030609");
+
+    ctx.fillStyle = gradient;
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    /* stars */
+
+    for (const s of stars) {
+
+        ctx.fillStyle =
+            `rgba(190,220,255,${s.a})`;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            s.x,
+            s.y,
+            s.r,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+    }
+
+}
+
+/* =========================
+   MOON
+========================= */
+
+function drawMoon() {
+
+    const x = canvas.width * .78;
+    const y = canvas.height * .22;
+    const r = 85;
+
+    const g =
+        ctx.createRadialGradient(
+            x - 25,
+            y - 25,
+            5,
+            x,
+            y,
+            r
+        );
+
+    g.addColorStop(0, "#e8eef5");
+    g.addColorStop(.65, "#9ba8b6");
+    g.addColorStop(1, "#263442");
+
+    ctx.fillStyle = g;
+
+    ctx.beginPath();
+
+    ctx.arc(
+        x,
+        y,
+        r,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+
+}
+
+/* =========================
+   CITY
+========================= */
+
+function drawCity() {
+
+    const ground =
+        canvas.height * .78;
+
+    ctx.fillStyle = "#03070b";
+
+    ctx.fillRect(
+        0,
+        ground,
+        canvas.width,
+        canvas.height - ground
+    );
+
+    for (const b of buildings) {
+
+        ctx.fillStyle = "#071019";
+
+        ctx.fillRect(
+            b.x,
+            ground - b.h,
+            b.w,
+            b.h
+        );
+
+        /* windows */
+
+        ctx.fillStyle =
+            "rgba(210,170,70,.28)";
+
+        for (
+            let yy = ground - b.h + 10;
+            yy < ground - 5;
+            yy += 13
+        ) {
+
+            if (Math.random() > .45) {
+
+                ctx.fillRect(
+                    b.x + 5,
+                    yy,
+                    4,
+                    4
+                );
+
+            }
+
+        }
+
+    }
+
+}
+
+/* =========================
+   DEFENSE BASE
+========================= */
+
+function drawDefenseBase() {
+
+    const x = canvas.width / 2;
+    const y = canvas.height * .72;
+
+    /* radar */
+
+    ctx.strokeStyle =
+        "rgba(100,220,255,.35)";
+
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+
+    ctx.arc(
+        x,
+        y,
+        95,
+        Math.PI,
+        Math.PI * 2
+    );
+
+    ctx.stroke();
+
+    /* launcher */
+
+    ctx.fillStyle = "#28333d";
+
+    ctx.fillRect(
+        x - 42,
+        y - 15,
+        84,
+        30
+    );
+
+    ctx.fillStyle = "#596674";
+
+    ctx.fillRect(
+        x - 18,
+        y - 55,
+        36,
+        42
+    );
+
+    /* antenna */
+
+    ctx.strokeStyle = "#8395a6";
+
+    ctx.beginPath();
+
+    ctx.moveTo(x, y - 55);
+    ctx.lineTo(x, y - 115);
+
+    ctx.stroke();
+
+    /* flag pole */
+
+    ctx.strokeStyle = "#999";
+
+    ctx.beginPath();
+
+    ctx.moveTo(x + 48, y - 10);
+    ctx.lineTo(x + 48, y - 70);
+
+    ctx.stroke();
+
+    /* imperial flag */
+
+    ctx.fillStyle = "#111";
+
+    ctx.fillRect(
+        x + 49,
+        y - 69,
+        42,
+        9
+    );
+
+    ctx.fillStyle = "#e4c51b";
+
+    ctx.fillRect(
+        x + 49,
+        y - 60,
+        42,
+        9
+    );
+
+    ctx.fillStyle = "#fff";
+
+    ctx.fillRect(
+        x + 49,
+        y - 51,
+        42,
+        9
+    );
+
+}
+
+/* =========================
+   ENEMIES
+========================= */
+
+function drawEnemies() {
+
+    for (const e of enemies) {
+
+        const angle =
+            Math.atan2(
+                canvas.height * .72 - e.y,
+                canvas.width / 2 - e.x
+            );
+
+        e.angle = angle;
+
+        ctx.save();
+
+        ctx.translate(e.x, e.y);
+
+        ctx.rotate(angle);
+
+        /* exhaust */
+
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#ff6b30";
+
+        ctx.fillStyle = "#ffb14e";
+
+        ctx.beginPath();
+
+        ctx.moveTo(-e.size, 0);
+        ctx.lineTo(-e.size - 22, -3);
+        ctx.lineTo(-e.size - 22, 3);
+
+        ctx.closePath();
+
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+
+        /* body */
+
+        if (e.type === "missile") {
+
+            ctx.fillStyle = "#b8c0c8";
+
+            ctx.beginPath();
+
+            ctx.moveTo(e.size + 12, 0);
+            ctx.lineTo(-e.size, -4);
+            ctx.lineTo(-e.size - 6, 0);
+            ctx.lineTo(-e.size, 4);
+
+            ctx.closePath();
+
+            ctx.fill();
+
+        } else {
+
+            ctx.fillStyle = "#707b86";
+
+            ctx.beginPath();
+
+            ctx.moveTo(e.size + 8, 0);
+            ctx.lineTo(-e.size, -9);
+            ctx.lineTo(-e.size - 12, 0);
+            ctx.lineTo(-e.size, 9);
+
+            ctx.closePath();
+
+            ctx.fill();
+
+        }
+
+        /* French flag */
+
+        ctx.fillStyle = "#172c9c";
+        ctx.fillRect(-2, -16, 5, 3);
+
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(3, -16, 5, 3);
+
+        ctx.fillStyle = "#e1262d";
+        ctx.fillRect(8, -16, 5, 3);
+
+        ctx.restore();
+
+    }
+
+}
+
+/* =========================
+   INTERCEPTORS
+========================= */
+
+function drawInterceptors() {
+
+    for (const m of interceptorMissiles) {
+
+        const angle =
+            Math.atan2(m.vy, m.vx);
+
+        ctx.save();
+
+        ctx.translate(m.x, m.y);
+        ctx.rotate(angle);
+
+        /* bright trail */
+
+        const g =
+            ctx.createLinearGradient(
+                -60,
+                0,
+                0,
+                0
+            );
+
+        g.addColorStop(0, "transparent");
+        g.addColorStop(.7, "#49bfff");
+        g.addColorStop(1, "#fff");
+
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+
+        ctx.moveTo(-65, 0);
+        ctx.lineTo(0, 0);
+
+        ctx.stroke();
+
+        ctx.fillStyle = "#eef5ff";
+
+        ctx.beginPath();
+
+        ctx.moveTo(13, 0);
+        ctx.lineTo(-8, -4);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-8, 4);
+
+        ctx.closePath();
+
+        ctx.fill();
+
+        ctx.restore();
+
+    }
+
+}
+
+/* =========================
+   EXPLOSIONS
+========================= */
+
+function explode(x, y) {
+
+    explosions.push({
+        x,
+        y,
+        r: 4,
+        alpha: 1
+    });
+
+}
+
+function drawExplosions() {
+
+    for (const e of explosions) {
+
+        e.r += 4;
+        e.alpha -= .025;
+
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = "#ff721f";
+
+        ctx.strokeStyle =
+            `rgba(255,150,45,${e.alpha})`;
+
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            e.x,
+            e.y,
+            e.r,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle =
+            `rgba(255,80,20,${e.alpha * .2})`;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            e.x,
+            e.y,
+            e.r * .65,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+    }
+
+}
+
+/* =========================
+   UPDATE
+========================= */
+
+function update() {
+
+    /* enemies */
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+
+        const e = enemies[i];
+
+        const targetX = canvas.width / 2;
+        const targetY = canvas.height * .72;
+
+        const angle =
+            Math.atan2(
+                targetY - e.y,
+                targetX - e.x
+            );
+
+        e.x += Math.cos(angle) * e.speed;
+        e.y += Math.sin(angle) * e.speed;
+
+        /* reached base */
+
+        const dx = e.x - targetX;
+        const dy = e.y - targetY;
+
+        if (Math.sqrt(dx * dx + dy * dy) < 35) {
+
+            explode(e.x, e.y);
+
+            enemies.splice(i, 1);
+
+        }
+
+    }
+
+    /* interceptors */
+
+    for (
+        let i = interceptorMissiles.length - 1;
+        i >= 0;
+        i--
+    ) {
+
+        const m = interceptorMissiles[i];
+
+        m.x += m.vx;
+        m.y += m.vy;
+
+        m.life--;
+
+        for (
+            let j = enemies.length - 1;
+            j >= 0;
+            j--
+        ) {
+
+            const e = enemies[j];
+
+            const dx = m.x - e.x;
+            const dy = m.y - e.y;
+
+            const distance =
+                Math.sqrt(dx * dx + dy * dy);
+
+            if (distance < 25) {
+
+                explode(e.x, e.y);
+
+                enemies.splice(j, 1);
+                interceptorMissiles.splice(i, 1);
+
+                destroyed++;
+                score += 100;
+
+                break;
+
+            }
+
+        }
+
+        if (m.life <= 0) {
+
+            interceptorMissiles.splice(i, 1);
+
+        }
+
+    }
+
+    /* explosions */
+
+    for (
+        let i = explosions.length - 1;
+        i >= 0;
+        i--
+    ) {
+
+        if (explosions[i].alpha <= 0) {
+
+            explosions.splice(i, 1);
+
+        }
+
+    }
+
+    /* warning */
+
+    document.getElementById("warning").style.display =
+        enemies.length > 0 ? "block" : "none";
+
+    /* HUD */
+
+    document.getElementById("interceptors").textContent =
+        interceptors;
+
+    document.getElementById("targets").textContent =
+        enemies.length;
+
+    document.getElementById("destroyed").textContent =
+        destroyed;
+
+    document.getElementById("score").textContent =
+        score;
+
+}
+
+/* =========================
+   AUTO WAVES
+========================= */
+
+setInterval(() => {
+
+    if (enemies.length < 3) {
+
+        for (let i = 0; i < 3 + wave; i++) {
+
+            setTimeout(
+                createEnemy,
+                i * 700
+            );
+
+        }
+
+    }
+
+}, 5000);
+
+/* =========================
+   GAME LOOP
+========================= */
+
+function loop() {
+
+    drawBackground();
+
+    drawMoon();
+
+    drawCity();
+
+    drawDefenseBase();
+
+    drawEnemies();
+
+    drawInterceptors();
+
+    drawExplosions();
+
+    update();
+
+    requestAnimationFrame(loop);
+
+}
+
+loop();
+
+</script>
+
+</body>
+</html>
